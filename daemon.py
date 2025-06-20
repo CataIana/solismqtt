@@ -284,6 +284,7 @@ class SolisInverterLogger:
                 time.sleep(60)
 
     def run(self):
+        attempts = 0
         while True:
             try:
                 state = self.read_inverter()
@@ -296,6 +297,16 @@ class SolisInverterLogger:
                 logger.info(f"Publishing data {json.dumps(topic, indent=4)}")
 
                 self.mqtt_publish(((self.state_topic, json.dumps(topic)), ))
+            except requests.exceptions.ConnectionError:
+                if 2**attempts > 600:
+                    logger.warning(
+                        "Inverter not available. Retrying in 600 seconds")
+                    time.sleep(600)
+                else:
+                    logger.warning(
+                        f"Inverter not available. Retrying in {2**attempts} seconds")
+                    time.sleep(2**attempts)
+                attempts += 1
             except:
                 traceback.print_stack()
                 traceback.print_exc()
