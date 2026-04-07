@@ -89,10 +89,8 @@ class SolisInverterLogger:
 
         assert hd_device_class is not None
         assert hd_state_class is not None
-        if MODEL_LOOKUP.get(metadata["model_number"]):
-            model = MODEL_LOOKUP.get(metadata["model_number"])
-        else:
-            model = metadata["model_number"]
+        assert metadata["model_number"] is not "0"
+        model = MODEL_LOOKUP.get(metadata["model_number"], metadata["model_number"])
         msg = {
             "device": {
                 "identifiers": [f"solismqtt_{model}_{metadata['serial_number']}"],
