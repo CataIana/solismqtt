@@ -264,8 +264,9 @@ class SolisInverterLogger:
                 result.wait_for_publish(30)
             except RuntimeError as e:
                 logger.error(f"Error publishing data: {str(e)}")
+                requests.get(f"{self.uptime_uri}?status=down&msg={str(e)}")
             else:
-                requests.get(self.uptime_uri)
+                requests.get(f"{self.uptime_uri}?status=up")
 
     def create_topics(self):
         attempts = 0
