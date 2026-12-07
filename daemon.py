@@ -17,11 +17,13 @@ import logging
 import time
 import traceback
 import uuid
+from typing import TypedDict
 
 import paho.mqtt.client as mqtt
 import requests
 import yaml
-from paho.mqtt.enums import CallbackAPIVersion
+from paho.mqtt.enums import CallbackAPIVersion, MQTTProtocolVersion
+from paho.mqtt.reasoncodes import ReasonCode
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s", handlers=[
     logging.StreamHandler()])
@@ -32,15 +34,37 @@ MODEL_LOOKUP = {
     "518": "S5-GR3P10K-LV"
 }
 
+class GlobalConfig(TypedDict):
+    interval_seconds: int
+    uptime_uri: str
+
+class InverterConfig(TypedDict):
+    ip: str
+    username: str
+    password: str
+
+class MqttConfig(TypedDict):
+    broker: str
+    username: str
+    password: str
+
+Config = TypedDict(
+    "Config", {
+        "global": GlobalConfig,
+        "inverter": InverterConfig,
+        "mqtt": MqttConfig
+    }
+)
+
 class SolisInverterLogger:
     def __init__(self):
         logger.info("Initialising Solis Inverter Logger.")
 
         with open("configuration.yaml", "r") as yaml_file:
-            config = yaml.safe_load(yaml_file)
+            config: Config = yaml.safe_load(yaml_file)
 
         self.poll_interval = int(config["global"]["interval_seconds"])
-        self.uptime_uri = config["global"]["uptime_uri"]
+        self.uptime_uri = config["global"]["uptime_uri"].split("?")[0]
 
         inverter_ip_address: str = config["inverter"]["ip"]
         inverter_username: str = config["inverter"]["username"]
@@ -97,7 +121,7 @@ class SolisInverterLogger:
                 "manufacturer": "Solis",
                 "model": model,
                 # Device name in HA
-                "name": f"Solar Inverter",
+                "name": "Solar Inverter",
                 "sw_version": metadata['firmware_version']
             },
             "device_class": hd_device_class,
@@ -209,7 +233,7 @@ class SolisInverterLogger:
         }
         return d
 
-    def mqtt_on_connect(self, client, userdata, flags, reason_code, properties):
+    def mqtt_on_connect(self, client: mqtt.Client, userdata, flags: mqtt.ConnectFlags, reason_code: ReasonCode, properties):
         if flags.session_present:
             pass
         if reason_code == 0:
@@ -218,13 +242,13 @@ class SolisInverterLogger:
             raise Exception(
                 f"Failed to connect to MQTT broker with code {reason_code}")
 
-    def mqtt_on_disconnect(self, client, userdata, flags, reason_code, properties):
+    def mqtt_on_disconnect(self, client: mqtt.Client, userdata, disconnect_flags: mqtt.DisconnectFlags, reason_code: ReasonCode | int, properties):
         logger.warning(f"Disconnected from MQTT ({reason_code})")
 
     def mqtt_init_client(self):
         client_id = f"solismqtt_{str(uuid.uuid4()).replace('-', '')}"
         self.mqtt_client = mqtt.Client(
-            CallbackAPIVersion.VERSION2, client_id=client_id)
+            CallbackAPIVersion.VERSION2, client_id=client_id, protocol=MQTTProtocolVersion.MQTTv5)
         self.mqtt_client.username_pw_set(
             self.mqtt_username, self.mqtt_password)
         self.mqtt_client.on_connect = self.mqtt_on_connect
@@ -287,7 +311,7 @@ class SolisInverterLogger:
             try:
                 state = self.read_inverter()
                 topic = {}
-                for sensor_name in self.sensors.keys():
+                for sensor_name in self.sensors:
                     if state.get(sensor_name) != None:
                         logger.debug(
                             f"Adding topic {sensor_name} to data to publish")
