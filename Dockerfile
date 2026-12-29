@@ -1,7 +1,15 @@
-FROM python:3-slim
-WORKDIR /app
-COPY Pipfile ./
-RUN pip install --no-cache-dir pipenv && pipenv install
-COPY *.py ./
-CMD [ "pipenv", "run", "python3", "-O", "-u", "daemon.py" ]
+FROM python:3-alpine
 
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY daemon.py .
+
+ENV docker=True
+
+CMD ["python", "daemon.py"]
