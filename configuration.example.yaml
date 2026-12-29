@@ -1,0 +1,13 @@
+global:
+    interval_seconds: 30
+    uptime_uri: 
+
+inverter:
+    ip: 192.168.x.x
+    username: 
+    password: 
+
+mqtt:
+    broker: xx.xx.xx.xx
+    username: 
+    password: 
