@@ -56,6 +56,27 @@ Config = TypedDict(
     }
 )
 
+class InvalidInverterData(Exception):
+    """Raised when the inverter returns a zeroed/invalid payload.
+
+    Sometimes the inverter is silly and likes to return completely invalid data.
+    It looks like the below in the logs.
+    This will create a new Home Assistant entity if the service is restarted while the inverter is offline
+
+    Inverter data: {
+        "serial_number": "000000000000000",
+        "model_number": "0",
+        "firmware_version": "0",
+        "inverter_temperature": 0.0,
+        "power_current": 0,
+        "power_today": 0.0,
+        "power_total": null,
+        "alerts_enabled": false
+    }
+
+    Not ideal. Just ignore this data until we get some valid stuff, then proceed as usual.
+    """
+
 class SolisInverterLogger:
     def __init__(self):
         logger.info("Initialising Solis Inverter Logger.")
@@ -113,7 +134,6 @@ class SolisInverterLogger:
 
         assert hd_device_class is not None
         assert hd_state_class is not None
-        assert metadata["model_number"] is not "0"
         model = MODEL_LOOKUP.get(metadata["model_number"], metadata["model_number"])
         msg = {
             "device": {
@@ -168,6 +188,12 @@ class SolisInverterLogger:
             webdata_total_e = None
         # Alerts
         webdata_alarm = response_split[7]
+
+        # Reject payload data if serial or model number are 0, this is the sign of invalid data
+        # The set() is useful as it strips out the repeating zeros, leaving just one. Makes the check easier
+        if webdata_pv_type.strip() in ("", "0") or set(webdata_sn) == {"0"}:
+            raise InvalidInverterData(
+                f"Inverter returned invalid data (model={webdata_pv_type}, serial={webdata_sn})")
 
         d = {
             "serial_number": webdata_sn,
@@ -320,7 +346,8 @@ class SolisInverterLogger:
                 logger.info(f"Publishing data {json.dumps(topic, indent=4)}")
 
                 self.mqtt_publish(((self.state_topic, json.dumps(topic)), ))
-            except requests.exceptions.ConnectionError:
+                attempts = 0
+            except (requests.exceptions.ConnectionError, InvalidInverterData):
                 if 2**attempts > 600:
                     logger.warning(
                         "Inverter not available. Retrying in 600 seconds")
